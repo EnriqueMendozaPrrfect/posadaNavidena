@@ -1,0 +1,310 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import {
+  BANDERAS_AMERICA,
+  BANDERAS_BAHIA,
+  FRASES,
+  MAX_ITEMS_POR_ENVIO,
+  MAX_POR_ITEM,
+  REACCIONES,
+  type Item,
+} from "@/lib/catalogo";
+import {
+  IDIOMA_BASE,
+  IDIOMAS,
+  TEXTOS,
+  esIdioma,
+  type Idioma,
+} from "@/lib/idiomas";
+import estilos from "./enviar.module.css";
+
+// Los toques se juntan y se mandan en un solo POST corto, así 1,500 personas
+// no saturan el servidor: nadie se queda conectado.
+const AGRUPAR_MS = 700; // espera tras el último toque antes de enviar
+const ENTRE_ENVIOS_MS = 3000; // un envío cada 3 s por celular (anti-spam)
+const BLOQUEO_FRASE_S = 3; // una frase cada 3 segundos
+
+type Estado = "listo" | "enviado" | "error";
+
+interface Flotante {
+  key: number;
+  contenido: string;
+  x: number;
+  y: number;
+  deriva: number;
+}
+
+const GRUPOS_BANDERAS = [
+  ["banderasAmerica", BANDERAS_AMERICA],
+  ["banderasBahia", BANDERAS_BAHIA],
+] as const;
+
+// Idioma elegido: se guarda en el celular. La primera vez se toma del
+// idioma del teléfono, y si no lo tenemos, español.
+const LLAVE_IDIOMA = "posada-idioma";
+const avisos = new Set<() => void>();
+
+function leerIdioma(): Idioma {
+  const guardado = localStorage.getItem(LLAVE_IDIOMA);
+  if (esIdioma(guardado)) return guardado;
+  for (const l of navigator.languages ?? [navigator.language]) {
+    const base = l.toLowerCase().split("-")[0];
+    if (base === "fil") return "tl";
+    if (esIdioma(base)) return base;
+  }
+  return IDIOMA_BASE;
+}
+
+function guardarIdioma(idioma: Idioma) {
+  localStorage.setItem(LLAVE_IDIOMA, idioma);
+  avisos.forEach((avisar) => avisar());
+}
+
+function suscribirIdioma(avisar: () => void) {
+  avisos.add(avisar);
+  window.addEventListener("storage", avisar);
+  return () => {
+    avisos.delete(avisar);
+    window.removeEventListener("storage", avisar);
+  };
+}
+
+/** Nombre del país en el idioma elegido (lo traduce el navegador). */
+function nombresDePaises(idioma: Idioma) {
+  if (idioma === IDIOMA_BASE) return null;
+  try {
+    return new Intl.DisplayNames([idioma], { type: "region" });
+  } catch {
+    return null;
+  }
+}
+
+const PAPEL = ["#e8417a", "#f7b500", "#1fb5a8", "#f26b1d", "#8e44ad", "#2e9e4f"];
+
+/** Cola de envíos fuera de React: junta toques y los manda en lotes. */
+function crearCola(alTerminar: (ok: boolean) => void) {
+  const pendientes = new Map<string, number>();
+  let temporizador: ReturnType<typeof setTimeout> | undefined;
+  let ultimoEnvio = 0;
+  let enVuelo = false;
+
+  function programar() {
+    clearTimeout(temporizador);
+    let total = 0;
+    for (const n of pendientes.values()) total += n;
+    const espera = total >= 10 ? 0 : AGRUPAR_MS;
+    const faltante = ENTRE_ENVIOS_MS - (Date.now() - ultimoEnvio);
+    temporizador = setTimeout(enviar, Math.max(espera, faltante));
+  }
+
+  async function enviar() {
+    if (enVuelo) return programar();
+    const lote = [...pendientes].slice(0, MAX_ITEMS_POR_ENVIO);
+    if (lote.length === 0) return;
+    for (const [id] of lote) pendientes.delete(id);
+
+    enVuelo = true;
+    ultimoEnvio = Date.now();
+    try {
+      const r = await fetch("/api/enviar", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ items: lote.map(([id, n]) => ({ id, n })) }),
+        keepalive: true,
+      });
+      alTerminar(r.ok);
+    } catch {
+      alTerminar(false);
+    } finally {
+      enVuelo = false;
+      if (pendientes.size > 0) programar();
+    }
+  }
+
+  return {
+    agregar(id: string) {
+      const actual = pendientes.get(id) ?? 0;
+      if (actual >= MAX_POR_ITEM) return;
+      pendientes.set(id, actual + 1);
+      programar();
+    },
+    cancelar() {
+      clearTimeout(temporizador);
+    },
+  };
+}
+
+export function Enviar() {
+  const cola = useRef<ReturnType<typeof crearCola>>(null);
+  const siguienteKey = useRef(1);
+
+  const [estado, setEstado] = useState<Estado>("listo");
+  const [flotantes, setFlotantes] = useState<Flotante[]>([]);
+  const [segundosFrase, setSegundosFrase] = useState(0);
+
+  const idioma = useSyncExternalStore(
+    suscribirIdioma,
+    leerIdioma,
+    () => IDIOMA_BASE,
+  );
+  const t = TEXTOS[idioma];
+  const paises = useMemo(() => nombresDePaises(idioma), [idioma]);
+
+  useEffect(() => {
+    document.documentElement.lang = idioma;
+  }, [idioma]);
+
+  useEffect(() => {
+    const c = crearCola((ok) => setEstado(ok ? "enviado" : "error"));
+    cola.current = c;
+    return () => c.cancelar();
+  }, []);
+
+  // Cuenta regresiva del bloqueo de frases.
+  useEffect(() => {
+    if (segundosFrase <= 0) return;
+    const t = setTimeout(() => setSegundosFrase((s) => s - 1), 1000);
+    return () => clearTimeout(t);
+  }, [segundosFrase]);
+
+  // El mensaje "¡Enviado!" o el de error se borra solo.
+  useEffect(() => {
+    if (estado === "listo") return;
+    const t = setTimeout(() => setEstado("listo"), 2500);
+    return () => clearTimeout(t);
+  }, [estado]);
+
+  function tocar(item: Item, e: React.MouseEvent<HTMLButtonElement>) {
+    if (item.tipo === "frase") {
+      if (segundosFrase > 0) return;
+      setSegundosFrase(BLOQUEO_FRASE_S);
+    }
+
+    // Globito local para que se sienta que sí salió.
+    const key = siguienteKey.current++;
+    const r = e.currentTarget.getBoundingClientRect();
+    const f: Flotante = {
+      key,
+      contenido: item.tipo === "frase" ? "💬" : item.contenido,
+      x: r.left + r.width / 2,
+      y: r.top + r.height / 2,
+      deriva: ((key * 37) % 61) - 30, // se ladea distinto cada vez
+    };
+    setFlotantes((fs) => [...fs.slice(-20), f]);
+
+    cola.current?.agregar(item.id);
+  }
+
+  return (
+    <main className={estilos.pagina}>
+      <div className={estilos.papel} aria-hidden>
+        {Array.from({ length: 12 }, (_, i) => (
+          <span key={i} style={{ background: PAPEL[i % PAPEL.length] }} />
+        ))}
+      </div>
+
+      <header className={estilos.encabezado}>
+        <p className={estilos.lugar}>{t.lugar}</p>
+        <h1 className={estilos.titulo}>La Posada Navideña</h1>
+        <p className={estilos.subtitulo}>{t.subtitulo}</p>
+      </header>
+
+      <nav className={estilos.idiomas} aria-label="Idioma / Language">
+        {IDIOMAS.map((i) => (
+          <button
+            key={i.codigo}
+            lang={i.codigo}
+            className={estilos.idioma}
+            aria-pressed={i.codigo === idioma}
+            onClick={() => guardarIdioma(i.codigo)}
+          >
+            {i.nombre}
+          </button>
+        ))}
+      </nav>
+
+      <section className={estilos.seccion}>
+        <h2 className={estilos.h2}>
+          {t.frases}
+          {segundosFrase > 0 && (
+            <span className={estilos.espera}>{t.esperar(segundosFrase)}</span>
+          )}
+        </h2>
+        <div className={estilos.frases}>
+          {FRASES[idioma].map((f) => (
+            <button
+              key={f.id}
+              className={estilos.frase}
+              disabled={segundosFrase > 0}
+              onClick={(e) => tocar(f, e)}
+            >
+              {f.contenido}
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <section className={estilos.seccion}>
+        <h2 className={estilos.h2}>{t.emojis}</h2>
+        <div className={estilos.reacciones}>
+          {REACCIONES.map((r) => (
+            <button
+              key={r.id}
+              className={estilos.reaccion}
+              onClick={(e) => tocar(r, e)}
+              aria-label={r.id.slice(2)}
+            >
+              {r.contenido}
+            </button>
+          ))}
+        </div>
+
+        {GRUPOS_BANDERAS.map(([titulo, banderas]) => (
+          <div key={titulo}>
+            <h3 className={estilos.h3}>{t[titulo]}</h3>
+            <div className={estilos.banderas}>
+              {banderas.map((b) => (
+                <button
+                  key={b.id}
+                  className={estilos.bandera}
+                  onClick={(e) => tocar(b, e)}
+                >
+                  <span className={estilos.banderaEmoji}>{b.contenido}</span>
+                  <span className={estilos.banderaNombre}>
+                    {paises?.of(b.id.slice(2)) ?? b.nombre}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+        ))}
+      </section>
+
+      <div className={estilos.estado} role="status" data-estado={estado}>
+        {estado === "enviado" && t.enviado}
+        {estado === "error" && t.error}
+        {estado === "listo" && t.listo}
+      </div>
+
+      {flotantes.map((f) => (
+        <span
+          key={f.key}
+          className={estilos.flotante}
+          style={
+            {
+              left: f.x,
+              top: f.y,
+              "--deriva": `${f.deriva}px`,
+            } as React.CSSProperties
+          }
+          onAnimationEnd={() =>
+            setFlotantes((fs) => fs.filter((x) => x.key !== f.key))
+          }
+        >
+          {f.contenido}
+        </span>
+      ))}
+    </main>
+  );
+}

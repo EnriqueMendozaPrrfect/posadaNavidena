@@ -1,0 +1,191 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { CATALOGO, type Item, type Tipo } from "@/lib/catalogo";
+import estilos from "./overlay.module.css";
+
+export type Modo = "completo" | "lados";
+
+interface Props {
+  /** completo: globos por toda la pantalla. lados: solo en las orillas. */
+  modo: Modo;
+  /** En modo lados, ancho de cada franja lateral en % de la pantalla. */
+  ancho: number;
+  /** Multiplica el tamaño de emojis y frases. */
+  escala: number;
+  /** Genera globos de prueba sin conectarse al servidor. */
+  demo: boolean;
+}
+
+interface Globo {
+  key: number;
+  tipo: Tipo;
+  contenido: string;
+  x: number;
+  duracion: number;
+  tam: number;
+  vaiven: number;
+  periodo: number;
+  giro: number;
+}
+
+const MAX_ACTIVOS = 90; // globos en pantalla al mismo tiempo
+const MAX_FRASES = 6; // frases en pantalla al mismo tiempo
+const MAX_COLA = 400; // lo que excede se descarta para no atrasarse
+const CADA_MS = 150; // cada cuánto se sueltan globos de la cola
+const CONSULTA_MS = 1000; // cada cuánto se pregunta al servidor
+
+const azar = (min: number, max: number) => min + Math.random() * (max - min);
+
+export function Overlay({ modo, ancho, escala, demo }: Props) {
+  const [globos, setGlobos] = useState<Globo[]>([]);
+  const cola = useRef<Item[]>([]);
+  const activos = useRef({ total: 0, frases: 0 });
+  const siguienteKey = useRef(1);
+
+  const encolar = useCallback((item: Item, cantidad: number) => {
+    for (let i = 0; i < cantidad; i++) {
+      // Las frases siempre entran; los emojis se descartan si hay demasiados.
+      if (cola.current.length >= MAX_COLA && item.tipo !== "frase") return;
+      cola.current.push(item);
+    }
+  }, []);
+
+  const crearGlobo = useCallback(
+    (item: Item): Globo => {
+      const esFrase = item.tipo === "frase";
+      let x: number;
+      if (modo === "lados") {
+        const izquierda = Math.random() < 0.5;
+        const dentro = esFrase ? ancho / 2 : azar(2, Math.max(2, ancho - 2));
+        x = izquierda ? dentro : 100 - dentro;
+      } else {
+        x = esFrase ? azar(14, 86) : azar(3, 97);
+      }
+      return {
+        key: siguienteKey.current++,
+        tipo: item.tipo,
+        contenido: item.contenido,
+        x,
+        duracion: esFrase ? azar(8, 10) : azar(5, 8),
+        tam: (esFrase ? 3.2 : azar(5, 9)) * escala,
+        vaiven: esFrase ? azar(0.4, 1) : azar(1, 3),
+        periodo: azar(1.6, 3),
+        giro: esFrase ? azar(1, 3) : azar(4, 12),
+      };
+    },
+    [modo, ancho, escala],
+  );
+
+  // Recibir: consulta corta cada segundo (o globos de prueba en modo demo).
+  useEffect(() => {
+    if (demo) {
+      const todos = [...CATALOGO.values()];
+      const frases = todos.filter((i) => i.tipo === "frase");
+      const resto = todos.filter((i) => i.tipo !== "frase");
+      const t = setInterval(() => {
+        const lista = Math.random() < 0.12 ? frases : resto;
+        encolar(lista[Math.floor(Math.random() * lista.length)], 1);
+      }, 220);
+      return () => clearInterval(t);
+    }
+
+    let cancelado = false;
+    let ultimo: number | null = null;
+    let espera = CONSULTA_MS;
+    let temporizador: ReturnType<typeof setTimeout>;
+
+    async function consultar() {
+      try {
+        const url = ultimo === null ? "/api/feed" : `/api/feed?after=${ultimo}`;
+        const r = await fetch(url, { cache: "no-store" });
+        if (!r.ok) throw new Error(String(r.status));
+        const datos: {
+          ultimo: number;
+          items: { item: string; cantidad: number }[];
+        } = await r.json();
+        if (ultimo !== null) {
+          for (const fila of datos.items) {
+            const item = CATALOGO.get(fila.item);
+            if (item) encolar(item, fila.cantidad);
+          }
+        }
+        ultimo = datos.ultimo;
+        espera = CONSULTA_MS;
+      } catch {
+        espera = Math.min(espera * 2, 8000); // si falla, espera más y reintenta
+      }
+      if (!cancelado) temporizador = setTimeout(consultar, espera);
+    }
+
+    consultar();
+    return () => {
+      cancelado = true;
+      clearTimeout(temporizador);
+    };
+  }, [demo, encolar]);
+
+  // Soltar: reparte la cola en el tiempo para que una ráfaga no salga de golpe.
+  useEffect(() => {
+    const t = setInterval(() => {
+      const q = cola.current;
+      if (q.length === 0) return;
+      const lote = Math.max(1, Math.ceil(q.length / 12));
+      const nuevos: Globo[] = [];
+      for (let i = 0; i < lote && activos.current.total < MAX_ACTIVOS; i++) {
+        const idx = q.findIndex(
+          (it) => it.tipo !== "frase" || activos.current.frases < MAX_FRASES,
+        );
+        if (idx === -1) break;
+        const [item] = q.splice(idx, 1);
+        activos.current.total++;
+        if (item.tipo === "frase") activos.current.frases++;
+        nuevos.push(crearGlobo(item));
+      }
+      if (nuevos.length) setGlobos((g) => [...g, ...nuevos]);
+    }, CADA_MS);
+    return () => clearInterval(t);
+  }, [crearGlobo]);
+
+  const quitar = useCallback((globo: Globo) => {
+    activos.current.total--;
+    if (globo.tipo === "frase") activos.current.frases--;
+    setGlobos((g) => g.filter((x) => x.key !== globo.key));
+  }, []);
+
+  const anchoFrase =
+    modo === "lados" ? `${ancho * 0.84}vw` : `${Math.min(34, 40 * escala)}vw`;
+
+  return (
+    <div className={estilos.escena} aria-hidden>
+      {globos.map((g) => (
+        <div
+          key={g.key}
+          className={estilos.globo}
+          style={
+            {
+              left: `${g.x}%`,
+              "--duracion": `${g.duracion}s`,
+              "--vaiven": `${g.vaiven}vw`,
+              "--periodo": `${g.periodo}s`,
+              "--giro": `${g.giro}deg`,
+              "--tam": `${g.tam}vh`,
+              "--ancho-frase": anchoFrase,
+            } as React.CSSProperties
+          }
+          onAnimationEnd={(e) => {
+            if (e.target === e.currentTarget) quitar(g);
+          }}
+        >
+          <div className={estilos.vaiven}>
+            <div
+              className={g.tipo === "frase" ? estilos.frase : estilos.emoji}
+            >
+              {g.contenido}
+            </div>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}

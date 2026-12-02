@@ -1,0 +1,89 @@
+/* Fondo transparente: OBS dibuja esto encima del video. */
+.escena {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background: transparent;
+}
+
+/* Sube desde abajo de la pantalla hasta salir por arriba. */
+.globo {
+  position: absolute;
+  bottom: 0;
+  transform: translate(-50%, 100%);
+  animation: subir var(--duracion) cubic-bezier(0.3, 0.1, 0.55, 1) forwards;
+  will-change: transform, opacity;
+}
+
+@keyframes subir {
+  0% {
+    transform: translate(-50%, 100%);
+    opacity: 0;
+  }
+  6% {
+    opacity: 1;
+  }
+  78% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(-50%, -105vh);
+    opacity: 0;
+  }
+}
+
+/* Se mece de lado a lado mientras sube, como un globo. */
+.vaiven {
+  animation: vaiven var(--periodo) ease-in-out infinite alternate;
+}
+
+@keyframes vaiven {
+  from {
+    transform: translateX(calc(var(--vaiven) * -1)) rotate(calc(var(--giro) * -1));
+  }
+  to {
+    transform: translateX(var(--vaiven)) rotate(var(--giro));
+  }
+}
+
+.emoji,
+.frase {
+  animation: aparecer 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+@keyframes aparecer {
+  from {
+    transform: scale(0.3);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+
+.emoji {
+  font-size: var(--tam);
+  line-height: 1;
+  /* En Mac usa los emojis de Apple; en Windows, Noto (que sí trae banderas). */
+  font-family: "Apple Color Emoji", var(--font-emoji), "Segoe UI Emoji", sans-serif;
+  filter: drop-shadow(0 0.4vh 0.7vh rgba(0, 0, 0, 0.5));
+}
+
+.frase {
+  max-width: var(--ancho-frase);
+  width: max-content;
+  padding: 1.1vh 2.4vh;
+  border: 0.35vh solid #d9b25f;
+  border-radius: 2.6vh;
+  background: linear-gradient(180deg, #842536 0%, #5c1422 100%);
+  box-shadow:
+    0 0.8vh 2.2vh rgba(0, 0, 0, 0.5),
+    inset 0 0.3vh 0 rgba(255, 255, 255, 0.15);
+  color: #fff;
+  font-family: var(--font-titulo), Georgia, serif;
+  font-size: var(--tam);
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
+  text-shadow: 0 0.2vh 0.4vh rgba(0, 0, 0, 0.4);
+}
