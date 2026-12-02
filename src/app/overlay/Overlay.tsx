@@ -132,13 +132,23 @@ export function Overlay({ modo, ancho, escala, demo }: Props) {
         if (!r.ok) throw new Error(String(r.status));
         const datos: {
           ultimo: number;
-          items: { item: string; cantidad: number; edad?: number }[];
+          items: {
+            item: string;
+            cantidad: number;
+            edad?: number;
+            tipo?: Tipo;
+            contenido?: string;
+          }[];
         } = await r.json();
         if (ultimo !== null) {
           for (const fila of datos.items) {
             // Solo lo reciente: lo que llegó mientras no se veía se descarta.
             if ((fila.edad ?? 0) > MAX_EDAD_MS) continue;
-            const item = CATALOGO.get(fila.item);
+            // Primero lo que manda el servidor (siempre al día); si no, el catálogo local.
+            const item: Item | undefined =
+              fila.tipo && fila.contenido
+                ? { id: fila.item, tipo: fila.tipo, contenido: fila.contenido }
+                : CATALOGO.get(fila.item);
             if (item) encolar(item, fila.cantidad);
           }
         }
