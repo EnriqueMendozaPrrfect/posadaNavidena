@@ -80,6 +80,12 @@ function nombresDePaises(idioma: Idioma) {
   }
 }
 
+const SECCIONES = [
+  { id: "emojis", icono: "😍" },
+  { id: "banderas", icono: "🌎" },
+  { id: "frases", icono: "💬" },
+] as const;
+
 const PAPEL = ["#e8417a", "#f7b500", "#1fb5a8", "#f26b1d", "#8e44ad", "#2e9e4f"];
 
 /** Cola de envíos fuera de React: junta toques y los manda en lotes. */
@@ -142,6 +148,20 @@ export function Enviar() {
   const [estado, setEstado] = useState<Estado>("listo");
   const [flotantes, setFlotantes] = useState<Flotante[]>([]);
   const [segundosFrase, setSegundosFrase] = useState(0);
+  const [seccion, setSeccion] = useState(0);
+  const carrusel = useRef<HTMLDivElement>(null);
+
+  function irA(i: number) {
+    const c = carrusel.current;
+    if (c) c.scrollTo({ left: i * c.clientWidth, behavior: "smooth" });
+  }
+
+  function alDeslizar() {
+    const c = carrusel.current;
+    if (!c) return;
+    const i = Math.round(c.scrollLeft / c.clientWidth);
+    if (i !== seccion) setSeccion(i);
+  }
 
   const idioma = useSyncExternalStore(
     suscribirIdioma,
@@ -224,62 +244,85 @@ export function Enviar() {
         ))}
       </nav>
 
-      <section className={estilos.seccion}>
-        <h2 className={estilos.h2}>
-          {t.frases}
-          {segundosFrase > 0 && (
-            <span className={estilos.espera}>{t.esperar(segundosFrase)}</span>
-          )}
-        </h2>
-        <div className={estilos.frases}>
-          {FRASES[idioma].map((f) => (
-            <button
-              key={f.id}
-              className={estilos.frase}
-              disabled={segundosFrase > 0}
-              onClick={(e) => tocar(f, e)}
-            >
-              {f.contenido}
-            </button>
-          ))}
-        </div>
-      </section>
-
-      <section className={estilos.seccion}>
-        <h2 className={estilos.h2}>{t.emojis}</h2>
-        <div className={estilos.reacciones}>
-          {REACCIONES.map((r) => (
-            <button
-              key={r.id}
-              className={estilos.reaccion}
-              onClick={(e) => tocar(r, e)}
-              aria-label={r.id.slice(2)}
-            >
-              {r.contenido}
-            </button>
-          ))}
-        </div>
-
-        {GRUPOS_BANDERAS.map(([titulo, banderas]) => (
-          <div key={titulo}>
-            <h3 className={estilos.h3}>{t[titulo]}</h3>
-            <div className={estilos.banderas}>
-              {banderas.map((b) => (
-                <button
-                  key={b.id}
-                  className={estilos.bandera}
-                  onClick={(e) => tocar(b, e)}
-                >
-                  <span className={estilos.banderaEmoji}>{b.contenido}</span>
-                  <span className={estilos.banderaNombre}>
-                    {paises?.of(b.id.slice(2)) ?? b.nombre}
-                  </span>
-                </button>
-              ))}
-            </div>
-          </div>
+      <div className={estilos.pestanas} role="tablist">
+        {SECCIONES.map((s, i) => (
+          <button
+            key={s.id}
+            role="tab"
+            aria-selected={seccion === i}
+            className={estilos.pestana}
+            onClick={() => irA(i)}
+          >
+            <span aria-hidden>{s.icono}</span> {t[s.id]}
+          </button>
         ))}
-      </section>
+        <span
+          className={estilos.indicador}
+          style={{ transform: `translateX(${seccion * 100}%)` }}
+          aria-hidden
+        />
+      </div>
+      <p className={estilos.pista}>
+        ← {t.deslizar} →
+      </p>
+
+      {/* Deslizar de lado cambia de sección (scroll horizontal con "snap"). */}
+      <div className={estilos.carrusel} ref={carrusel} onScroll={alDeslizar}>
+        <section className={estilos.panel} aria-label={t.emojis}>
+          <div className={estilos.reacciones}>
+            {REACCIONES.map((r) => (
+              <button
+                key={r.id}
+                className={estilos.reaccion}
+                onClick={(e) => tocar(r, e)}
+                aria-label={r.id.slice(2)}
+              >
+                {r.contenido}
+              </button>
+            ))}
+          </div>
+        </section>
+
+        <section className={estilos.panel} aria-label={t.banderas}>
+          {GRUPOS_BANDERAS.map(([titulo, banderas]) => (
+            <div key={titulo}>
+              <h3 className={estilos.h3}>{t[titulo]}</h3>
+              <div className={estilos.banderas}>
+                {banderas.map((b) => (
+                  <button
+                    key={b.id}
+                    className={estilos.bandera}
+                    onClick={(e) => tocar(b, e)}
+                  >
+                    <span className={estilos.banderaEmoji}>{b.contenido}</span>
+                    <span className={estilos.banderaNombre}>
+                      {paises?.of(b.id.slice(2)) ?? b.nombre}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
+        </section>
+
+        <section className={estilos.panel} aria-label={t.frases}>
+          {segundosFrase > 0 && (
+            <p className={estilos.espera}>{t.esperar(segundosFrase)}</p>
+          )}
+          <div className={estilos.frases}>
+            {FRASES[idioma].map((f) => (
+              <button
+                key={f.id}
+                className={estilos.frase}
+                disabled={segundosFrase > 0}
+                onClick={(e) => tocar(f, e)}
+              >
+                {f.contenido}
+              </button>
+            ))}
+          </div>
+        </section>
+      </div>
 
       <div className={estilos.estado} role="status" data-estado={estado}>
         {estado === "enviado" && t.enviado}

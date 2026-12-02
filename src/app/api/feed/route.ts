@@ -15,9 +15,17 @@ export async function GET(request: Request) {
       );
     }
 
-    const items = await db.despuesDe(Number(after), 200);
+    const filas = await db.despuesDe(Number(after), 200);
+    const ahora = Date.now();
+    // edad en ms: el overlay ignora lo viejo (p. ej. si estuvo oculto en OBS).
+    const items = filas.map(({ id, item, cantidad, creado_en }) => ({
+      id,
+      item,
+      cantidad,
+      edad: Math.max(0, ahora - Date.parse(creado_en)),
+    }));
     return Response.json(
-      { ultimo: items.at(-1)?.id ?? Number(after), items },
+      { ultimo: filas.at(-1)?.id ?? Number(after), items },
       { headers: sinCache },
     );
   } catch (e) {

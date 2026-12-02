@@ -1,0 +1,47 @@
+.pagina {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+  min-height: 100dvh;
+  padding: 24px 16px 32px;
+  background: #0b2a18;
+  color: #fff7e6;
+}
+
+/* La imagen se ve completa en cualquier pantalla (4:5). */
+.lienzo {
+  width: min(100%, calc((100dvh - 140px) * 0.8), 720px);
+  height: auto;
+  aspect-ratio: 4 / 5;
+  border-radius: 16px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+}
+
+.acciones {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+}
+
+.boton {
+  padding: 14px 26px;
+  border: 2px solid #d9b25f;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #842536, #5c1422);
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.boton:disabled {
+  opacity: 0.5;
+}
+
+.enlace {
+  color: #d9b25f;
+  font-size: 15px;
+  text-decoration: underline;
+  word-break: break-all;
+}

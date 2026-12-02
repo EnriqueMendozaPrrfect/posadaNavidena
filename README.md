@@ -4,8 +4,9 @@ Reacciones al estilo de las alertas de Twitch para **La Posada Navideña en Temp
 
 | Ruta | Para qué |
 |---|---|
-| `/` | Página del público (celulares): frases, emojis y banderas, en 8 idiomas |
+| `/` | Página del público (celulares): 3 secciones (**Emojis · Banderas · Frases**) que se cambian **deslizando de lado** o tocando las pestañas; 8 idiomas |
 | `/overlay` | Fuente de navegador para OBS (fondo transparente) |
+| `/qr` | QR de la página del público con el diseño del evento; botón **Descargar PNG** (1080×1350). Con `?url=https://…` usa otra dirección |
 
 ## Cómo aguanta a 1,500 personas
 
@@ -13,6 +14,7 @@ Reacciones al estilo de las alertas de Twitch para **La Posada Navideña en Temp
 - **Los toques se agrupan en el celular.** Si alguien toca ❤️ 8 veces seguidas, sale **un solo** request con `n: 8`.
 - **Máximo un envío cada 3 segundos por celular** (anti-spam). Los toques de mientras se juntan y salen en el siguiente envío. Las frases se bloquean 3 s después de mandar una. Se cambia en `ENTRE_ENVIOS_MS` y `BLOQUEO_FRASE_S` (`src/app/Enviar.tsx`).
 - **Solo hay un lector: el overlay de OBS.** Pregunta cada segundo `GET /api/feed?after=<id>`, que son unas 7,200 consultas en 2 horas.
+- **Solo muestra lo nuevo.** Si la fuente se oculta en OBS (otra escena u otra fuente), el overlay no acumula nada y al volver empieza en limpio; además ignora reacciones con más de 8 s de antigüedad.
 - **El overlay reparte las ráfagas.** Pone en cola lo que llega y lo suelta poco a poco. Tiene un máximo de 90 globos y 6 frases en pantalla a la vez, y descarta el exceso para no atrasarse.
 - **El servidor solo acepta los ids del catálogo** (`src/lib/catalogo.ts`). No hay texto libre, así que nadie puede escribir cosas en la pantalla.
 

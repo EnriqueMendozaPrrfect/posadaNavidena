@@ -34,6 +34,7 @@ const MAX_FRASES = 6; // frases en pantalla al mismo tiempo
 const MAX_COLA = 400; // lo que excede se descarta para no atrasarse
 const CADA_MS = 150; // cada cuánto se sueltan globos de la cola
 const CONSULTA_MS = 1000; // cada cuánto se pregunta al servidor
+const MAX_EDAD_MS = 8000; // reacciones más viejas que esto ya no se muestran
 
 const azar = (min: number, max: number) => min + Math.random() * (max - min);
 
@@ -42,8 +43,12 @@ export function Overlay({ modo, ancho, escala, demo }: Props) {
   const cola = useRef<Item[]>([]);
   const activos = useRef({ total: 0, frases: 0 });
   const siguienteKey = useRef(1);
+  // OBS pausa las animaciones de una fuente oculta; mientras no se ve, no se
+  // guarda nada, para que al volver no salga todo lo acumulado de golpe.
+  const visible = useRef(true);
 
   const encolar = useCallback((item: Item, cantidad: number) => {
+    if (!visible.current) return;
     for (let i = 0; i < cantidad; i++) {
       // Las frases siempre entran; los emojis se descartan si hay demasiados.
       if (cola.current.length >= MAX_COLA && item.tipo !== "frase") return;
@@ -77,6 +82,31 @@ export function Overlay({ modo, ancho, escala, demo }: Props) {
     [modo, ancho, escala],
   );
 
+  // Al ocultarse o volver a mostrarse la fuente en OBS, se empieza en limpio.
+  useEffect(() => {
+    const cambiar = (v: boolean) => {
+      visible.current = v;
+      cola.current = [];
+      activos.current = { total: 0, frases: 0 };
+      setGlobos([]);
+    };
+    const porDocumento = () => cambiar(document.visibilityState === "visible");
+    const porObsVisible = (e: Event) =>
+      cambiar(Boolean((e as CustomEvent<{ visible?: boolean }>).detail?.visible));
+    const porObsActivo = (e: Event) =>
+      cambiar(Boolean((e as CustomEvent<{ active?: boolean }>).detail?.active));
+
+    visible.current = document.visibilityState === "visible";
+    document.addEventListener("visibilitychange", porDocumento);
+    window.addEventListener("obsSourceVisibleChanged", porObsVisible);
+    window.addEventListener("obsSourceActiveChanged", porObsActivo);
+    return () => {
+      document.removeEventListener("visibilitychange", porDocumento);
+      window.removeEventListener("obsSourceVisibleChanged", porObsVisible);
+      window.removeEventListener("obsSourceActiveChanged", porObsActivo);
+    };
+  }, []);
+
   // Recibir: consulta corta cada segundo (o globos de prueba en modo demo).
   useEffect(() => {
     if (demo) {
@@ -102,10 +132,12 @@ export function Overlay({ modo, ancho, escala, demo }: Props) {
         if (!r.ok) throw new Error(String(r.status));
         const datos: {
           ultimo: number;
-          items: { item: string; cantidad: number }[];
+          items: { item: string; cantidad: number; edad?: number }[];
         } = await r.json();
         if (ultimo !== null) {
           for (const fila of datos.items) {
+            // Solo lo reciente: lo que llegó mientras no se veía se descarta.
+            if ((fila.edad ?? 0) > MAX_EDAD_MS) continue;
             const item = CATALOGO.get(fila.item);
             if (item) encolar(item, fila.cantidad);
           }
@@ -148,8 +180,10 @@ export function Overlay({ modo, ancho, escala, demo }: Props) {
   }, [crearGlobo]);
 
   const quitar = useCallback((globo: Globo) => {
-    activos.current.total--;
-    if (globo.tipo === "frase") activos.current.frases--;
+    activos.current.total = Math.max(0, activos.current.total - 1);
+    if (globo.tipo === "frase") {
+      activos.current.frases = Math.max(0, activos.current.frases - 1);
+    }
     setGlobos((g) => g.filter((x) => x.key !== globo.key));
   }, []);
 

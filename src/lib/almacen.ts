@@ -9,6 +9,7 @@ export interface Fila {
   id: number;
   item: string;
   cantidad: number;
+  creado_en: string;
 }
 
 export interface Almacen {
@@ -37,7 +38,7 @@ function almacenSupabase(db: SupabaseClient): Almacen {
     async despuesDe(id, limite) {
       const { data, error } = await db
         .from(TABLA)
-        .select("id, item, cantidad")
+        .select("id, item, cantidad, creado_en")
         .gt("id", id)
         .order("id", { ascending: true })
         .limit(limite);
@@ -54,7 +55,11 @@ function almacenMemoria(): Almacen {
   return {
     async insertar(nuevas) {
       for (const f of nuevas) {
-        filas.push({ id: (filas.at(-1)?.id ?? 0) + 1, ...f });
+        filas.push({
+          id: (filas.at(-1)?.id ?? 0) + 1,
+          creado_en: new Date().toISOString(),
+          ...f,
+        });
       }
       if (filas.length > 5000) filas.splice(0, filas.length - 5000);
     },
