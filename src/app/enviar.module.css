@@ -34,14 +34,15 @@
 }
 
 .encabezado {
+  position: relative;
   flex: none;
-  padding: 14px 20px 4px;
+  padding: 36px 20px 4px;
   text-align: center;
 }
 
 .lugar {
   color: var(--oro);
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -80,7 +81,7 @@
 
 .frases {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
 }
 
@@ -102,7 +103,7 @@
 
 .reacciones {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 10px;
 }
 
@@ -117,11 +118,12 @@
 
 .banderas {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px;
 }
 
 .bandera {
+  min-width: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -137,20 +139,26 @@
   line-height: 1;
 }
 
+/* Nombres largos ("Estados Unidos") pasan a dos renglones en vez de cortarse. */
 .banderaNombre {
+  display: -webkit-box;
   overflow: hidden;
   max-width: 100%;
+  min-height: 2.4em;
   font-size: 11px;
   line-height: 1.2;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  text-align: center;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
   opacity: 0.85;
 }
 
 .estado {
   position: fixed;
   left: 50%;
-  bottom: max(16px, env(safe-area-inset-bottom));
+  bottom: calc(76px + env(safe-area-inset-bottom));
   transform: translateX(-50%);
   padding: 12px 20px;
   border: 1px solid rgba(217, 178, 95, 0.6);
@@ -191,72 +199,13 @@
   }
 }
 
-/* Selector de idioma: fila deslizable de pastillas. */
-.idiomas {
-  flex: none;
-  display: flex;
-  gap: 8px;
-  max-width: 560px;
-  margin: 14px auto 0;
-  padding: 2px 16px 6px;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
 
-.idiomas::-webkit-scrollbar {
-  display: none;
-}
 
-.idioma {
-  flex: none;
-  padding: 7px 14px;
-  border: 1px solid rgba(217, 178, 95, 0.5);
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.06);
-  font-size: 14px;
-  font-weight: 600;
-  white-space: nowrap;
-}
 
-.idioma[aria-pressed="true"] {
-  border-color: var(--oro);
-  background: var(--oro);
-  color: var(--verde);
-}
 
-/* Pestañas: Emojis · Banderas · Frases, con una raya que se desliza. */
-.pestanas {
-  position: relative;
-  flex: none;
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  width: 100%;
-  max-width: 560px;
-  margin: 10px auto 0;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.15);
-}
 
-.pestana {
-  padding: 12px 4px;
-  font-size: 15px;
-  font-weight: 700;
-  opacity: 0.6;
-}
 
-.pestana[aria-selected="true"] {
-  opacity: 1;
-}
 
-.indicador {
-  position: absolute;
-  bottom: -1px;
-  left: 0;
-  width: calc(100% / 3);
-  height: 3px;
-  border-radius: 3px;
-  background: var(--oro);
-  transition: transform 0.25s ease;
-}
 
 .pista {
   flex: none;
@@ -288,9 +237,112 @@
   overflow-y: auto;
   scroll-snap-align: start;
   scroll-snap-stop: always;
-  padding: 12px max(16px, calc((100% - 560px) / 2)) 96px;
+  padding: 12px max(16px, calc((100% - 560px) / 2)) 72px;
 }
 
 .panel .h3:first-child {
   margin-top: 4px;
+}
+
+/* Idioma: icono arriba a la derecha que abre un menú. */
+.selectorIdioma {
+  position: absolute;
+  top: 4px;
+  right: 12px;
+  z-index: 20;
+}
+
+.botonIdioma {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 9px;
+  border: 1px solid rgba(217, 178, 95, 0.6);
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.2);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.botonIdioma[aria-expanded="true"] {
+  background: var(--oro);
+  color: var(--verde);
+}
+
+.fondoMenu {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  cursor: default;
+}
+
+.menuIdioma {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 1;
+  min-width: 180px;
+  padding: 6px;
+  border: 1px solid rgba(217, 178, 95, 0.5);
+  border-radius: 14px;
+  background: #123f25;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  list-style: none;
+}
+
+.opcionIdioma {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 15px;
+  text-align: left;
+}
+
+.opcionIdioma[aria-checked="true"] {
+  color: var(--oro);
+  font-weight: 700;
+}
+
+.opcionIdioma:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+/* Barra de navegación inferior: Emojis · Banderas · Frases. */
+.barra {
+  position: relative;
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  padding-bottom: env(safe-area-inset-bottom);
+  border-top: 1px solid rgba(217, 178, 95, 0.35);
+  background: rgba(8, 36, 20, 0.96);
+}
+
+.botonBarra {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 9px 4px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  opacity: 0.6;
+}
+
+.botonBarra[aria-current="page"] {
+  color: var(--oro);
+  opacity: 1;
+}
+
+.indicador {
+  position: absolute;
+  top: -1px;
+  left: 0;
+  width: calc(100% / 3);
+  height: 3px;
+  border-radius: 0 0 3px 3px;
+  background: var(--oro);
+  transition: transform 0.25s ease;
 }

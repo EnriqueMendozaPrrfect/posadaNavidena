@@ -80,10 +80,60 @@ function nombresDePaises(idioma: Idioma) {
   }
 }
 
+// Iconos de línea (heredan el color del texto).
+const svg = {
+  width: 24,
+  height: 24,
+  viewBox: "0 0 24 24",
+  fill: "none",
+  stroke: "currentColor",
+  strokeWidth: 2,
+  strokeLinecap: "round",
+  strokeLinejoin: "round",
+  "aria-hidden": true,
+} as const;
+
+function IconoEmojis() {
+  return (
+    <svg {...svg}>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M8 14s1.5 2 4 2 4-2 4-2" />
+      <path d="M9 9h.01M15 9h.01" />
+    </svg>
+  );
+}
+
+function IconoBanderas() {
+  return (
+    <svg {...svg}>
+      <path d="M5 21V4" />
+      <path d="M5 4h11l-2 4 2 4H5" />
+    </svg>
+  );
+}
+
+function IconoFrases() {
+  return (
+    <svg {...svg}>
+      <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" />
+    </svg>
+  );
+}
+
+function IconoIdioma() {
+  return (
+    <svg {...svg} width={20} height={20}>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M3 12h18" />
+      <path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18z" />
+    </svg>
+  );
+}
+
 const SECCIONES = [
-  { id: "emojis", icono: "😍" },
-  { id: "banderas", icono: "🌎" },
-  { id: "frases", icono: "💬" },
+  { id: "emojis", Icono: IconoEmojis },
+  { id: "banderas", Icono: IconoBanderas },
+  { id: "frases", Icono: IconoFrases },
 ] as const;
 
 const PAPEL = ["#e8417a", "#f7b500", "#1fb5a8", "#f26b1d", "#8e44ad", "#2e9e4f"];
@@ -149,6 +199,7 @@ export function Enviar() {
   const [flotantes, setFlotantes] = useState<Flotante[]>([]);
   const [segundosFrase, setSegundosFrase] = useState(0);
   const [seccion, setSeccion] = useState(0);
+  const [menuIdioma, setMenuIdioma] = useState(false);
   const carrusel = useRef<HTMLDivElement>(null);
 
   function irA(i: number) {
@@ -156,11 +207,18 @@ export function Enviar() {
     if (c) c.scrollTo({ left: i * c.clientWidth, behavior: "smooth" });
   }
 
+  const acomodar = useRef<ReturnType<typeof setTimeout>>(undefined);
+
   function alDeslizar() {
     const c = carrusel.current;
     if (!c) return;
     const i = Math.round(c.scrollLeft / c.clientWidth);
     if (i !== seccion) setSeccion(i);
+    // Si el deslizamiento se queda a medias, se acomoda en la sección más cercana.
+    clearTimeout(acomodar.current);
+    acomodar.current = setTimeout(() => {
+      if (Math.abs(c.scrollLeft - i * c.clientWidth) > 2) irA(i);
+    }, 150);
   }
 
   const idioma = useSyncExternalStore(
@@ -228,40 +286,49 @@ export function Enviar() {
         <p className={estilos.lugar}>{t.lugar}</p>
         <h1 className={estilos.titulo}>La Posada Navideña</h1>
         <p className={estilos.subtitulo}>{t.subtitulo}</p>
+
+        <div className={estilos.selectorIdioma}>
+          <button
+            className={estilos.botonIdioma}
+            aria-label="Idioma / Language"
+            aria-haspopup="menu"
+            aria-expanded={menuIdioma}
+            onClick={() => setMenuIdioma((v) => !v)}
+          >
+            <IconoIdioma />
+            <span>{idioma.toUpperCase()}</span>
+          </button>
+          {menuIdioma && (
+            <>
+              <button
+                className={estilos.fondoMenu}
+                aria-label="Cerrar"
+                onClick={() => setMenuIdioma(false)}
+              />
+              <ul className={estilos.menuIdioma} role="menu">
+                {IDIOMAS.map((i) => (
+                  <li key={i.codigo}>
+                    <button
+                      role="menuitemradio"
+                      lang={i.codigo}
+                      aria-checked={i.codigo === idioma}
+                      className={estilos.opcionIdioma}
+                      onClick={() => {
+                        guardarIdioma(i.codigo);
+                        setMenuIdioma(false);
+                      }}
+                    >
+                      {i.nombre}
+                      {i.codigo === idioma && <span aria-hidden>✓</span>}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </div>
       </header>
 
-      <nav className={estilos.idiomas} aria-label="Idioma / Language">
-        {IDIOMAS.map((i) => (
-          <button
-            key={i.codigo}
-            lang={i.codigo}
-            className={estilos.idioma}
-            aria-pressed={i.codigo === idioma}
-            onClick={() => guardarIdioma(i.codigo)}
-          >
-            {i.nombre}
-          </button>
-        ))}
-      </nav>
-
-      <div className={estilos.pestanas} role="tablist">
-        {SECCIONES.map((s, i) => (
-          <button
-            key={s.id}
-            role="tab"
-            aria-selected={seccion === i}
-            className={estilos.pestana}
-            onClick={() => irA(i)}
-          >
-            <span aria-hidden>{s.icono}</span> {t[s.id]}
-          </button>
-        ))}
-        <span
-          className={estilos.indicador}
-          style={{ transform: `translateX(${seccion * 100}%)` }}
-          aria-hidden
-        />
-      </div>
       <p className={estilos.pista}>
         ← {t.deslizar} →
       </p>
@@ -323,6 +390,25 @@ export function Enviar() {
           </div>
         </section>
       </div>
+
+      <nav className={estilos.barra} aria-label={t.secciones}>
+        <span
+          className={estilos.indicador}
+          style={{ transform: `translateX(${seccion * 100}%)` }}
+          aria-hidden
+        />
+        {SECCIONES.map(({ id, Icono }, i) => (
+          <button
+            key={id}
+            className={estilos.botonBarra}
+            aria-current={seccion === i ? "page" : undefined}
+            onClick={() => irA(i)}
+          >
+            <Icono />
+            <span>{t[id]}</span>
+          </button>
+        ))}
+      </nav>
 
       <div className={estilos.estado} role="status" data-estado={estado}>
         {estado === "enviado" && t.enviado}

@@ -27,6 +27,7 @@ interface Textos {
   emojis: string;
   banderas: string;
   deslizar: string;
+  secciones: string;
   banderasAmerica: string;
   banderasBahia: string;
   esperar: (segundos: number) => string;
@@ -43,6 +44,7 @@ export const TEXTOS: Record<Idioma, Textos> = {
     emojis: "Emojis",
     banderas: "Banderas",
     deslizar: "Desliza para cambiar de sección",
+    secciones: "Secciones",
     banderasAmerica: "Banderas de América",
     banderasBahia: "Más países de la Bahía",
     esperar: (s) => `otra en ${s}s`,
@@ -57,6 +59,7 @@ export const TEXTOS: Record<Idioma, Textos> = {
     emojis: "Emojis",
     banderas: "Flags",
     deslizar: "Swipe to switch sections",
+    secciones: "Sections",
     banderasAmerica: "Flags of the Americas",
     banderasBahia: "More Bay Area countries",
     esperar: (s) => `next in ${s}s`,
@@ -71,6 +74,7 @@ export const TEXTOS: Record<Idioma, Textos> = {
     emojis: "Emojis",
     banderas: "Bandeiras",
     deslizar: "Deslize para mudar de seção",
+    secciones: "Seções",
     banderasAmerica: "Bandeiras das Américas",
     banderasBahia: "Mais países da Baía",
     esperar: (s) => `outra em ${s}s`,
@@ -85,6 +89,7 @@ export const TEXTOS: Record<Idioma, Textos> = {
     emojis: "Émojis",
     banderas: "Drapeaux",
     deslizar: "Glissez pour changer de section",
+    secciones: "Sections",
     banderasAmerica: "Drapeaux des Amériques",
     banderasBahia: "Autres pays de la Baie",
     esperar: (s) => `encore ${s} s`,
@@ -99,6 +104,7 @@ export const TEXTOS: Record<Idioma, Textos> = {
     emojis: "Emoji",
     banderas: "Mga Watawat",
     deslizar: "Mag-swipe para lumipat ng seksyon",
+    secciones: "Mga seksyon",
     banderasAmerica: "Mga Watawat ng Amerika",
     banderasBahia: "Iba pang bansa sa Bay Area",
     esperar: (s) => `muli sa ${s}s`,
@@ -113,6 +119,7 @@ export const TEXTOS: Record<Idioma, Textos> = {
     emojis: "表情",
     banderas: "国旗",
     deslizar: "左右滑动切换",
+    secciones: "栏目",
     banderasAmerica: "美洲国旗",
     banderasBahia: "湾区其他国家",
     esperar: (s) => `${s}秒后可再发`,
@@ -127,6 +134,7 @@ export const TEXTOS: Record<Idioma, Textos> = {
     emojis: "Biểu tượng cảm xúc",
     banderas: "Cờ",
     deslizar: "Vuốt để chuyển mục",
+    secciones: "Mục",
     banderasAmerica: "Cờ các nước châu Mỹ",
     banderasBahia: "Các nước khác ở vùng Vịnh",
     esperar: (s) => `gửi lại sau ${s} giây`,
@@ -141,6 +149,7 @@ export const TEXTOS: Record<Idioma, Textos> = {
     emojis: "이모지",
     banderas: "국기",
     deslizar: "옆으로 밀어 이동하세요",
+    secciones: "섹션",
     banderasAmerica: "아메리카 국기",
     banderasBahia: "베이 지역의 다른 나라",
     esperar: (s) => `${s}초 후 다시`,
