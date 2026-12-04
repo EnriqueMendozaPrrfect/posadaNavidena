@@ -27,6 +27,8 @@ interface Globo {
   vaiven: number;
   periodo: number;
   giro: number;
+  /** Momento (ms) en que ya debió terminar; por si la animación no avisa. */
+  fin: number;
 }
 
 const MAX_ACTIVOS = 90; // globos en pantalla al mismo tiempo
@@ -34,6 +36,7 @@ const MAX_FRASES = 6; // frases en pantalla al mismo tiempo
 const MAX_COLA = 400; // lo que excede se descarta para no atrasarse
 const CADA_MS = 150; // cada cuánto se sueltan globos de la cola
 const CONSULTA_MS = 1000; // cada cuánto se pregunta al servidor
+const LIMITE_CONSULTA_MS = 5000; // una consulta colgada se corta y se reintenta
 const MAX_EDAD_MS = 8000; // reacciones más viejas que esto ya no se muestran
 
 const azar = (min: number, max: number) => min + Math.random() * (max - min);
@@ -67,12 +70,14 @@ export function Overlay({ modo, ancho, escala, demo }: Props) {
       } else {
         x = esFrase ? azar(14, 86) : azar(3, 97);
       }
+      const duracion = esFrase ? azar(8, 10) : azar(5, 8);
       return {
         key: siguienteKey.current++,
         tipo: item.tipo,
         contenido: item.contenido,
         x,
-        duracion: esFrase ? azar(8, 10) : azar(5, 8),
+        duracion,
+        fin: Date.now() + (duracion + 3) * 1000,
         tam: (esFrase ? 3.2 : azar(8, 13)) * escala,
         vaiven: esFrase ? azar(0.4, 1) : azar(1, 3),
         periodo: azar(1.6, 3),
@@ -128,7 +133,10 @@ export function Overlay({ modo, ancho, escala, demo }: Props) {
     async function consultar() {
       try {
         const url = ultimo === null ? "/api/feed" : `/api/feed?after=${ultimo}`;
-        const r = await fetch(url, { cache: "no-store" });
+        const r = await fetch(url, {
+          cache: "no-store",
+          signal: AbortSignal.timeout(LIMITE_CONSULTA_MS),
+        });
         if (!r.ok) throw new Error(String(r.status));
         const datos: {
           ultimo: number;
@@ -140,7 +148,8 @@ export function Overlay({ modo, ancho, escala, demo }: Props) {
             contenido?: string;
           }[];
         } = await r.json();
-        if (ultimo !== null) {
+        if (typeof datos.ultimo !== "number") throw new Error("respuesta rara");
+        if (ultimo !== null && Array.isArray(datos.items)) {
           for (const fila of datos.items) {
             // Solo lo reciente: lo que llegó mientras no se veía se descarta.
             if ((fila.edad ?? 0) > MAX_EDAD_MS) continue;
@@ -195,6 +204,24 @@ export function Overlay({ modo, ancho, escala, demo }: Props) {
       activos.current.frases = Math.max(0, activos.current.frases - 1);
     }
     setGlobos((g) => g.filter((x) => x.key !== globo.key));
+  }, []);
+
+  // Seguro: si algún globo no avisó que terminó, se quita igual y se recuentan
+  // los activos, para que el overlay nunca se quede lleno y deje de mostrar.
+  useEffect(() => {
+    const t = setInterval(() => {
+      const ahora = Date.now();
+      setGlobos((g) => {
+        if (!g.some((x) => x.fin < ahora)) return g;
+        const vivos = g.filter((x) => x.fin >= ahora);
+        activos.current = {
+          total: vivos.length,
+          frases: vivos.filter((x) => x.tipo === "frase").length,
+        };
+        return vivos;
+      });
+    }, 3000);
+    return () => clearInterval(t);
   }, []);
 
   const anchoFrase =
