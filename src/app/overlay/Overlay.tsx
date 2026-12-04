@@ -73,7 +73,7 @@ export function Overlay({ modo, ancho, escala, demo }: Props) {
         contenido: item.contenido,
         x,
         duracion: esFrase ? azar(8, 10) : azar(5, 8),
-        tam: (esFrase ? 3.2 : azar(5, 9)) * escala,
+        tam: (esFrase ? 3.2 : azar(8, 13)) * escala,
         vaiven: esFrase ? azar(0.4, 1) : azar(1, 3),
         periodo: azar(1.6, 3),
         giro: esFrase ? azar(1, 3) : azar(4, 12),
