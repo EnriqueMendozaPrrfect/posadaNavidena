@@ -38,12 +38,25 @@ const CADA_MS = 150; // cada cuánto se sueltan globos de la cola
 const CONSULTA_MS = 1000; // cada cuánto se pregunta al servidor
 const LIMITE_CONSULTA_MS = 5000; // una consulta colgada se corta y se reintenta
 const MAX_EDAD_MS = 8000; // reacciones más viejas que esto ya no se muestran
+// Frases: todas suben a la misma velocidad constante y salen con separación
+// por carril, así nunca se enciman entre ellas.
+const DURACION_FRASE_S = 9;
+const SEPARACION_FRASE_MS = { lados: 2500, completo: 1500 } as const;
+const MAX_ESPERA_FRASE_MS = 15000; // una frase que esperó más que esto se descarta
+
+type Lado = "izq" | "der";
+interface EnCola {
+  item: Item;
+  llego: number;
+}
 
 const azar = (min: number, max: number) => min + Math.random() * (max - min);
 
 export function Overlay({ modo, ancho, escala, demo }: Props) {
   const [globos, setGlobos] = useState<Globo[]>([]);
-  const cola = useRef<Item[]>([]);
+  const cola = useRef<EnCola[]>([]);
+  // Cuándo salió la última frase de cada carril (lados: izq/der; completo: uno).
+  const ultimaFrase = useRef<Record<string, number>>({});
   const activos = useRef({ total: 0, frases: 0 });
   const siguienteKey = useRef(1);
   // OBS pausa las animaciones de una fuente oculta; mientras no se ve, no se
@@ -55,22 +68,22 @@ export function Overlay({ modo, ancho, escala, demo }: Props) {
     for (let i = 0; i < cantidad; i++) {
       // Las frases siempre entran; los emojis se descartan si hay demasiados.
       if (cola.current.length >= MAX_COLA && item.tipo !== "frase") return;
-      cola.current.push(item);
+      cola.current.push({ item, llego: Date.now() });
     }
   }, []);
 
   const crearGlobo = useCallback(
-    (item: Item): Globo => {
+    (item: Item, lado?: Lado): Globo => {
       const esFrase = item.tipo === "frase";
       let x: number;
       if (modo === "lados") {
-        const izquierda = Math.random() < 0.5;
+        const izquierda = lado ? lado === "izq" : Math.random() < 0.5;
         const dentro = esFrase ? ancho / 2 : azar(2, Math.max(2, ancho - 2));
         x = izquierda ? dentro : 100 - dentro;
       } else {
         x = esFrase ? azar(14, 86) : azar(3, 97);
       }
-      const duracion = esFrase ? azar(8, 10) : azar(5, 8);
+      const duracion = esFrase ? DURACION_FRASE_S : azar(5, 8);
       return {
         key: siguienteKey.current++,
         tipo: item.tipo,
@@ -179,24 +192,49 @@ export function Overlay({ modo, ancho, escala, demo }: Props) {
   // Soltar: reparte la cola en el tiempo para que una ráfaga no salga de golpe.
   useEffect(() => {
     const t = setInterval(() => {
+      const ahora = Date.now();
+      // Frases que ya esperaron demasiado: llegarían tarde, mejor no mostrarlas.
+      cola.current = cola.current.filter(
+        (e) => e.item.tipo !== "frase" || ahora - e.llego < MAX_ESPERA_FRASE_MS,
+      );
       const q = cola.current;
       if (q.length === 0) return;
+
+      // Carril libre para una frase (o null si todos salieron hace poco).
+      const carriles: string[] = modo === "lados" ? ["izq", "der"] : ["centro"];
+      const separacion = SEPARACION_FRASE_MS[modo];
+      const carrilLibre = () => {
+        if (activos.current.frases >= MAX_FRASES) return null;
+        const libres = carriles.filter(
+          (c) => ahora - (ultimaFrase.current[c] ?? 0) >= separacion,
+        );
+        if (libres.length === 0) return null;
+        // El que lleva más tiempo sin frase.
+        return libres.reduce((a, b) =>
+          (ultimaFrase.current[a] ?? 0) <= (ultimaFrase.current[b] ?? 0) ? a : b,
+        );
+      };
+
       const lote = Math.max(1, Math.ceil(q.length / 12));
       const nuevos: Globo[] = [];
       for (let i = 0; i < lote && activos.current.total < MAX_ACTIVOS; i++) {
-        const idx = q.findIndex(
-          (it) => it.tipo !== "frase" || activos.current.frases < MAX_FRASES,
-        );
+        const carril = carrilLibre();
+        const idx = q.findIndex((e) => e.item.tipo !== "frase" || carril !== null);
         if (idx === -1) break;
-        const [item] = q.splice(idx, 1);
+        const [{ item }] = q.splice(idx, 1);
         activos.current.total++;
-        if (item.tipo === "frase") activos.current.frases++;
-        nuevos.push(crearGlobo(item));
+        if (item.tipo === "frase" && carril) {
+          activos.current.frases++;
+          ultimaFrase.current[carril] = ahora;
+          nuevos.push(crearGlobo(item, carril === "centro" ? undefined : (carril as Lado)));
+        } else {
+          nuevos.push(crearGlobo(item));
+        }
       }
       if (nuevos.length) setGlobos((g) => [...g, ...nuevos]);
     }, CADA_MS);
     return () => clearInterval(t);
-  }, [crearGlobo]);
+  }, [crearGlobo, modo]);
 
   const quitar = useCallback((globo: Globo) => {
     activos.current.total = Math.max(0, activos.current.total - 1);
@@ -232,7 +270,7 @@ export function Overlay({ modo, ancho, escala, demo }: Props) {
       {globos.map((g) => (
         <div
           key={g.key}
-          className={estilos.globo}
+          className={`${estilos.globo} ${g.tipo === "frase" ? estilos.globoFrase : ""}`}
           style={
             {
               left: `${g.x}%`,

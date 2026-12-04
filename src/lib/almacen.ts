@@ -15,6 +15,9 @@ export interface Fila {
 export interface Almacen {
   insertar(filas: { item: string; cantidad: number }[]): Promise<void>;
   ultimoId(): Promise<number>;
+  /** Las `limite` filas MÁS RECIENTES con id > `id`, en orden ascendente.
+   *  Si hay más pendientes que eso, se saltan las viejas: el overlay solo
+   *  muestra lo reciente y así nunca se atrasa aunque llegue mucho. */
   despuesDe(id: number, limite: number): Promise<Fila[]>;
 }
 
@@ -40,10 +43,10 @@ function almacenSupabase(db: SupabaseClient): Almacen {
         .from(TABLA)
         .select("id, item, cantidad, creado_en")
         .gt("id", id)
-        .order("id", { ascending: true })
+        .order("id", { ascending: false })
         .limit(limite);
       if (error) throw new Error(error.message);
-      return data ?? [];
+      return (data ?? []).reverse();
     },
   };
 }
@@ -67,7 +70,7 @@ function almacenMemoria(): Almacen {
       return filas.at(-1)?.id ?? 0;
     },
     async despuesDe(id, limite) {
-      return filas.filter((f) => f.id > id).slice(0, limite);
+      return filas.filter((f) => f.id > id).slice(-limite);
     },
   };
 }

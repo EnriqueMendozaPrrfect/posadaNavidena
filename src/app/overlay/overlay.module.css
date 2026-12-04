@@ -33,6 +33,13 @@
   }
 }
 
+/* Las frases van encima de los emojis y suben a velocidad constante: como
+   todas tardan lo mismo y salen separadas, mantienen su distancia. */
+.globoFrase {
+  z-index: 1;
+  animation-timing-function: linear;
+}
+
 /* Se mece de lado a lado mientras sube, como un globo. */
 .vaiven {
   animation: vaiven var(--periodo) ease-in-out infinite alternate;
